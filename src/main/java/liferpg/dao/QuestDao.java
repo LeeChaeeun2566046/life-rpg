@@ -72,6 +72,25 @@ public class QuestDao {
 		}
 	}
 	
+	public void deleteQuest(int questId) throws FileNotFoundException, IOException{
+		String sql = "DELETE FROM quest WHERE quest_id=?";
+		try (Connection conn = connector.getConnection();
+				PreparedStatement pstmt = conn.prepareStatement(sql)) {
+		    //data binding
+			pstmt.setInt(1, questId);
+			
+			int rows = pstmt.executeUpdate();
+			
+			if (rows > 0) {
+				System.out.println("id="+questId+"인 quest가 삭제되었습니다.");
+			} else {
+				System.out.println("id="+questId+"인 quest가 존재하지 않습니다.");
+			}
+ 
+		} catch (SQLException e) {
+			e.printStackTrace();
+		}
+	}
 
 	public void questComplete(int questId) throws FileNotFoundException, IOException {
 		String sql = "UPDATE quest SET completed=? WHERE quest_id=?";

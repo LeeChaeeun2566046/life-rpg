@@ -105,12 +105,36 @@ public class DaoTest {
         User user1 = new User();
         user1.setNickname("samantha");
         user1.setExp(60);
-        user1.setLevel(20);
+        user1.setLevel(3);
         user1.setCompletedCount(4);
         userDao.insertUser(user1);
         
         userDao.updateExp(1, 1000);
         userDao.updateLevel(2, 400);
-
-    }
+        
+        
+        System.out.println("==========각 테이블에서 delete 잘 되는지 확인 ==============");
+        User user2 = new User();
+        user2.setNickname("thomas");
+        user2.setExp(20);
+        user2.setLevel(2);
+        user2.setCompletedCount(4);
+        userDao.insertUser(user2);
+ 
+        
+        Quest quest2 = new Quest();
+        quest2.setUserId(user2.getUserId());
+        quest2.setTitle("call grandpa");
+        quest2.setQuestsetId(null);    
+        quest2.setDueDate("2026-12-25");  
+        quest2.setCategory("연락");
+        quest2.setCompleted(false);
+        quest2.setDifficulty(10);
+        questDao.insertQuest(quest2);
+        
+        userDao.deleteUser(user2.getUserId()); // quest2도 자동으로 지워져야 함
+        questDao.deleteQuest(quest2.getQuestId());
+        questDao.deleteQuest(quest1.getQuestId());
+        questsetDao.deleteQuestset(qs.getQuestsetId());
+     }
 }

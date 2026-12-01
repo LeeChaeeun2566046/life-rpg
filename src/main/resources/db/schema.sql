@@ -21,7 +21,7 @@ CREATE TABLE questset (
     start_date DATE DEFAULT (CURRENT_DATE) NOT NULL,
     consistent TINYINT(1) DEFAULT 1,
     completed TINYINT(1) DEFAULT 0,
-    CONSTRAINT fk_questset_user FOREIGN KEY (user_id) REFERENCES user(user_id) 
+    CONSTRAINT fk_questset_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE 
 );
 
 CREATE TABLE quest (
@@ -34,8 +34,8 @@ CREATE TABLE quest (
     due_date DATE DEFAULT (CURRENT_DATE) NOT NULL,
     questset_id INT UNSIGNED,
 
-    CONSTRAINT fk_quest_user FOREIGN KEY (user_id) REFERENCES user(user_id),
-    CONSTRAINT fk_quest_questset FOREIGN KEY (questset_id) REFERENCES questset(questset_id)
+    CONSTRAINT fk_quest_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_quest_questset FOREIGN KEY (questset_id) REFERENCES questset(questset_id) ON DELETE SET NULL;
 );
 
  

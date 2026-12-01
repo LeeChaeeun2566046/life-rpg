@@ -53,8 +53,28 @@ public class UserDao {
     		e.printStackTrace();
     	}
     }
-    
-    public void updateLevel(int userId, int level) throws FileNotFoundException, IOException{
+	public void deleteUser(int userId) throws FileNotFoundException, IOException{
+		String sql = "DELETE FROM user WHERE user_id=?";
+		try (Connection conn = connector.getConnection();
+				PreparedStatement pstmt = conn.prepareStatement(sql)) {
+		    // data binding
+			pstmt.setInt(1, userId);
+			
+			//execute update
+			int rows = pstmt.executeUpdate();
+			if (rows > 0) {
+				System.out.println("id="+userId+"인 user가 삭제되었습니다.");
+			} else {
+				System.out.println("id="+userId+"인 user가 존재하지 않습니다.");
+			}
+
+		} catch (SQLException e) {
+			e.printStackTrace();
+		}
+		
+	}
+
+	public void updateLevel(int userId, int level) throws FileNotFoundException, IOException{
     	String sql = "UPDATE user SET level=? WHERE user_id = ?";
     	
     	try (Connection conn = connector.getConnection();

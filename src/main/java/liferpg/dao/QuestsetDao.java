@@ -40,14 +40,13 @@ public class QuestsetDao {
 			pstmt.setInt(1, questset.getRepeatNum());
 			pstmt.setInt(2, questset.getCompletedNum());
 			pstmt.setInt(3, questset.getUserId());
-			
 			// local date -> date
 			LocalDate ld = questset.getStartDate();
 			Date d = java.sql.Date.valueOf(ld);
 			pstmt.setDate(4, d);   
-			
+			//
 			pstmt.setBoolean(5, questset.isConsistent());
- 			
+			
 			// execute update
 			pstmt.executeUpdate();
 			
@@ -64,6 +63,26 @@ public class QuestsetDao {
 		}
 	}
 	
+	public void deleteQuestset(int questsetId) throws FileNotFoundException, IOException{
+		String sql = "DELETE FROM questset WHERE questset_id=?";
+		try (Connection conn = connector.getConnection();
+				PreparedStatement pstmt = conn.prepareStatement(sql)) {
+		    //data binding
+			pstmt.setInt(1, questsetId);
+		    
+			//execute update
+			int rows = pstmt.executeUpdate();
+			
+			if (rows > 0) {
+				System.out.println("id="+questsetId+"인 questset가 삭제되었습니다.");
+			} else {
+				System.out.println("id="+questsetId+"인 questset가 존재하지 않습니다.");
+			}
+			
+		} catch (SQLException e) {
+			e.printStackTrace();
+		}
+	}
 	
 	public void updateCompletedNum(int questsetId, int completedNum) throws FileNotFoundException, IOException {
 		String sql = "UPDATE questset SET completed_num =? WHERE questset_id=?";
