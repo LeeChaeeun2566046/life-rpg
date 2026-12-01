@@ -5,7 +5,7 @@ import java.time.LocalDate;
 public class Quest {
     private int questId;
     private int userId;
-    private Integer questsetId;
+    private Integer questsetId = null; // int형 변수에는 null을 저장할 수 없어서 Integer로.
     private String title;
     private String category;
     private int difficulty;
@@ -33,7 +33,8 @@ public class Quest {
 
     public LocalDate getDueDate() { return dueDate; }
     public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
-
+    public void setDueDate(String dueDate) { this.dueDate = LocalDate.parse(dueDate); }
+    
     public Integer getQuestsetId() { return questsetId; }
     public void setQuestsetId(Integer questsetId) { this.questsetId = questsetId; }
 }
