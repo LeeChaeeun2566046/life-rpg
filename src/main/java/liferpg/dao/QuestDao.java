@@ -185,7 +185,7 @@ public class QuestDao {
 	    	try (ResultSet rs = pstmt.executeQuery()) {  
 	    		// questset_id = 101 이라고 치자
 	    		// rs 에는 questset_id = 101 인 quest의 id가 쫘라라락 들어 있음
-		    	if (rs.next()) {
+		    	while (rs.next()) {
 	    			questIdList.add(rs.getInt("quest_id")); 
 	    			// 사실상 column 이 한개라 getInt(1)이라 해도 무방하지만 직관적으로 알아볼수있게 column name 명시함
 	    		}
