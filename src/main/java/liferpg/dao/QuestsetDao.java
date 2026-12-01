@@ -90,7 +90,7 @@ public class QuestsetDao {
 	}
 	
 	public void updateConsistent(int questsetId, boolean consistent) throws FileNotFoundException, IOException {
-		String sql = "UPDATE questset SET completed_num =? WHERE questset_id=?";
+		String sql = "UPDATE questset SET consistent =? WHERE questset_id=?";
 		
 		try (Connection conn = connector.getConnection(); 
 				PreparedStatement pstmt = conn.prepareStatement(sql)) {
