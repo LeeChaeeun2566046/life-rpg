@@ -132,6 +132,7 @@ public class QuestsetDao {
 	    			questset.setQuestsetId(rs.getInt("questset_id"));
 	    			questset.setConsistent(rs.getBoolean("consistent"));
 	    			questset.setCompletedNum(rs.getInt("completed_num"));
+	    			questset.setCompleted(rs.getBoolean("completed"));
 	    			
 	    			questsetList.add(questset);
 	    		}
@@ -168,6 +169,7 @@ public class QuestsetDao {
 	    			questset.setQuestsetId(rs.getInt("questset_id"));
 	    			questset.setConsistent(rs.getBoolean("consistent"));
 	    			questset.setCompletedNum(rs.getInt("completed_num"));
+	    			questset.setCompleted(rs.getBoolean("completed"));
 	    			questsetList.add(questset);
 	    		}
 	    	}
@@ -200,6 +202,7 @@ public class QuestsetDao {
 					questset.setQuestsetId(rs.getInt("questset_id"));
 					questset.setConsistent(rs.getBoolean("consistent"));
 					questset.setCompletedNum(rs.getInt("completed_num"));
+					questset.setCompleted(rs.getBoolean("completed"));
 					
 				}
  			}
