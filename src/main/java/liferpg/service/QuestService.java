@@ -1,6 +1,12 @@
 package liferpg.service;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import liferpg.dao.QuestDao;
@@ -18,12 +24,19 @@ public class QuestService {
     public static final String EXERCISE = "운동";
     public static final String SELFCARE = "자기관리";
 
-    // 카테고리 -> 능력치 매핑
-    private static final Map<String, String> CATEGORY_TO_ABILITY = Map.of(
-            STUDY, Ability.INTELLIGENCE,
-            EXERCISE, Ability.STAMINA,
-            SELFCARE, Ability.CLEANLINESS
-    );
+    // DB 컬럼 길이 (schema.sql 기준)
+    private static final int MAX_TITLE_LENGTH = 50;
+    private static final int MAX_NICKNAME_LENGTH = 50;
+
+    // 카테고리 -> 능력치 매핑 (카테고리를 늘릴 때는 여기에 한 줄 추가)
+    private static final Map<String, String> CATEGORY_TO_ABILITY;
+    static {
+        Map<String, String> map = new LinkedHashMap<>();   // 화면에 보여줄 순서 유지
+        map.put(STUDY, Ability.INTELLIGENCE);
+        map.put(EXERCISE, Ability.STAMINA);
+        map.put(SELFCARE, Ability.CLEANLINESS);
+        CATEGORY_TO_ABILITY = Collections.unmodifiableMap(map);
+    }
 
     // view가 알림을 띄울 때 쓰는 정보
     public record CompleteResult(int gainedExp, boolean leveledUp, int level, boolean questSetCleared) {}
@@ -39,6 +52,77 @@ public class QuestService {
         this.questsetDao = questsetDao;
         this.userDao = userDao;
         this.expService = expService;
+    }
+
+    // 화면의 카테고리 선택 목록
+    public List<String> getCategories() {
+        return new ArrayList<>(CATEGORY_TO_ABILITY.keySet());
+    }
+
+    // 닉네임으로 유저를 불러오고, 없으면 새로 생성 (시작 시 호출)
+    public User loadOrCreateUser(String nickname) throws IOException {
+        if (nickname == null || nickname.trim().isEmpty()) {
+            throw new IllegalArgumentException("닉네임을 입력하세요.");
+        }
+        String name = nickname.trim();
+        if (name.length() > MAX_NICKNAME_LENGTH) {
+            throw new IllegalArgumentException("닉네임은 " + MAX_NICKNAME_LENGTH + "자 이하여야 합니다.");
+        }
+
+        User user = findUserByNickname(name);
+        if (user == null) {
+            user = createUser(name);
+        }
+
+        List<Quest> quests = fetchQuests(user.getUserId());
+        List<Integer> questIds = new ArrayList<>();
+        for (Quest quest : quests) {
+            questIds.add(quest.getQuestId());
+        }
+        user.setQuestIdList(questIds);
+        restoreProgress(user, quests);
+        return user;
+    }
+
+    // 유저의 퀘스트 목록 (항상 DB에서 읽어서 화면을 다시 만들어도 유지)
+    public List<Quest> getQuests(User user) throws IOException {
+        return fetchQuests(user.getUserId());
+    }
+
+    // 퀘스트 추가 (마감일은 오늘)
+    public Quest addQuest(User user, String title, String category, int difficulty) throws IOException {
+        return addQuest(user, title, category, difficulty, LocalDate.now());
+    }
+
+    public Quest addQuest(User user, String title, String category, int difficulty,
+                          LocalDate dueDate) throws IOException {
+        // 저장 전 검증
+        if (title == null || title.trim().isEmpty()) {
+            throw new IllegalArgumentException("퀘스트 이름을 입력하세요.");
+        }
+        String trimmedTitle = title.trim();
+        if (trimmedTitle.length() > MAX_TITLE_LENGTH) {
+            throw new IllegalArgumentException("퀘스트 이름은 " + MAX_TITLE_LENGTH + "자 이하여야 합니다.");
+        }
+        if (!CATEGORY_TO_ABILITY.containsKey(category)) {
+            throw new IllegalArgumentException("허용되지 않은 카테고리: " + category);
+        }
+        if (!expService.isValidDifficulty(difficulty)) {
+            throw new IllegalArgumentException("허용되지 않은 난이도: " + difficulty);
+        }
+
+        Quest quest = new Quest();
+        quest.setUserId(user.getUserId());
+        quest.setTitle(trimmedTitle);
+        quest.setCategory(category);
+        quest.setDifficulty(difficulty);
+        quest.setCompleted(false);
+        quest.setDueDate(dueDate != null ? dueDate : LocalDate.now());
+        quest.setQuestsetId(null);   // 일회성 퀘스트
+
+        saveNewQuest(quest);
+        user.getQuestIdList().add(quest.getQuestId());
+        return quest;
     }
 
     // 퀘스트 완료 처리 (user는 view/controller가 들고 있는 로그인 유저)
@@ -59,13 +143,26 @@ public class QuestService {
         quest.setCompleted(true);
 
         // DB 저장
-        saveToDb(user, quest, leveledUp);
+        saveToDb(user, quest, ability, leveledUp);
 
         // Questset 처리
         boolean questSetCleared = updateQuestSet(quest);
 
         // 결과 반환
         return new CompleteResult(gainedExp, leveledUp, user.getLevel(), questSetCleared);
+    }
+
+    // 능력치 비율(%) - 메인 화면의 "지능 N%" 등에 사용 (반올림이라 합이 100이 아닐 수 있음)
+    public int getAbilityPercent(User user, String ability) {
+        int total = 0;
+        for (int points : user.getAbilityPoints().values()) {
+            total += points;
+        }
+        if (total == 0) {
+            return 0;
+        }
+        int points = user.getAbilityPoints().getOrDefault(ability, 0);
+        return Math.round(points * 100f / total);
     }
 
     private void validate(User user, Quest quest) {
@@ -80,15 +177,32 @@ public class QuestService {
         }
     }
 
-    private void saveToDb(User user, Quest quest, boolean leveledUp) throws IOException {
-        questDao.questComplete(quest.getQuestId());
-        userDao.updateExp(user.getUserId(), user.getExp());
-        if (leveledUp) {
-            userDao.updateLevel(user.getUserId(), user.getLevel());
+    private void saveToDb(User user, Quest quest, String ability, boolean leveledUp) throws IOException {
+        saveQuestCompleted(quest);
+        saveExpAndLevel(user, leveledUp);
+        saveCompletedCount(user);
+        if (ability != null) {
+            saveAbilityPoint(user, ability);
         }
-        // UserDao에 메서드가 생길시 저장 (현재는 메모리의 User에만 반영)
-        //  - completedCount 저장
-        //  - abilityPoints 저장
+    }
+
+    // 완료 횟수/능력치를 저장하는 DAO가 생기기 전까지, 시작 시 완료된 퀘스트를 세어서 복원
+    // (UserDao에 저장·조회가 생길시 DB에서 읽어오는 방식으로 교체)
+    private void restoreProgress(User user, List<Quest> quests) {
+        int completedCount = 0;
+        Map<String, Integer> points = new HashMap<>();
+        for (Quest quest : quests) {
+            if (!quest.isCompleted()) {
+                continue;
+            }
+            completedCount++;
+            String ability = CATEGORY_TO_ABILITY.get(quest.getCategory());
+            if (ability != null) {
+                points.merge(ability, 1, Integer::sum);
+            }
+        }
+        user.setCompletedCount(completedCount);
+        user.setAbilityPoints(points);
     }
 
     // 세트에 속한 퀘스트면 completedNum을 올리고, repeatNum에 처음 도달했을 때만 true
@@ -98,19 +212,96 @@ public class QuestService {
             return false;
         }
 
-        QuestSet questSet = questsetDao.findById(questsetId);
-        if (questSet.getQuestsetId() == 0) {            // DAO가 못 찾을시 빈 객체를 돌려줌
+        QuestSet questSet = findQuestSet(questsetId);
+        if (questSet == null) {
+            return false;
+        }
+        // 이미 클리어된 세트는 다시 세지 않음
+        if (questSet.isCompleted() || questSet.getCompletedNum() >= questSet.getRepeatNum()) {
             return false;
         }
 
         int newCompletedNum = questSet.getCompletedNum() + 1;
         questSet.setCompletedNum(newCompletedNum);
-        questsetDao.updateCompletedNum(questsetId, newCompletedNum);
+        saveQuestSetProgress(questsetId, newCompletedNum);
 
-        boolean cleared = (newCompletedNum == questSet.getRepeatNum());
+        boolean cleared = (newCompletedNum >= questSet.getRepeatNum());
         if (cleared) {
+            questSet.setCompleted(true);
+            markQuestSetCleared(questsetId);
             // 세트 클리어 보상
         }
         return cleared;
+    }
+
+    // DAO 접근 (DAO가 바뀌면 이 아래 메서드만 수정)
+
+    // 닉네임으로 조회 (DAO에 findByNickname이 생길시 교체)
+    private User findUserByNickname(String nickname) throws IOException {
+        for (User user : userDao.findAll()) {
+            if (nickname.equals(user.getNickname())) {
+                return user;
+            }
+        }
+        return null;
+    }
+
+    private User createUser(String nickname) throws IOException {
+        User user = new User();
+        user.setNickname(nickname);
+        userDao.insertUser(user);
+        if (user.getUserId() <= 0) {   // DAO가 예외를 삼키므로 직접 확인
+            throw new IllegalStateException("유저를 생성하지 못했습니다: " + nickname);
+        }
+        return user;
+    }
+
+    // 유저의 퀘스트 전체 조회 (전용 조회 메서드가 DAO에 생길시 교체)
+    private List<Quest> fetchQuests(int userId) throws IOException {
+        List<Quest> quests = new ArrayList<>();
+        for (int questId : questDao.findAllByUserId(userId)) {
+            quests.add(questDao.findByQuestId(questId));
+        }
+        return quests;
+    }
+
+    private void saveNewQuest(Quest quest) throws IOException {
+        questDao.insertQuest(quest);
+        if (quest.getQuestId() <= 0) {   // DAO가 예외를 삼키므로 직접 확인
+            throw new IllegalStateException("퀘스트를 저장하지 못했습니다: " + quest.getTitle());
+        }
+    }
+
+    private void saveQuestCompleted(Quest quest) throws IOException {
+        questDao.questComplete(quest.getQuestId());
+    }
+
+    private void saveExpAndLevel(User user, boolean leveledUp) throws IOException {
+        userDao.updateExp(user.getUserId(), user.getExp());
+        if (leveledUp) {
+            userDao.updateLevel(user.getUserId(), user.getLevel());
+        }
+    }
+
+    private void saveCompletedCount(User user) throws IOException {
+        // UserDao에 completed_count 갱신 메서드가 생길시 호출
+    }
+
+    private void saveAbilityPoint(User user, String ability) throws IOException {
+        // 능력치 저장 위치(컬럼/테이블)가 정해질시 호출
+    }
+
+    private QuestSet findQuestSet(int questsetId) throws IOException {
+        QuestSet questSet = questsetDao.findById(questsetId);
+        // DAO가 못 찾을시 빈 객체를 돌려주므로 id로 판단
+        return questSet.getQuestsetId() == 0 ? null : questSet;
+    }
+
+    private void saveQuestSetProgress(int questsetId, int completedNum) throws IOException {
+        questsetDao.updateCompletedNum(questsetId, completedNum);
+    }
+
+    private void markQuestSetCleared(int questsetId) throws IOException {
+        // QuestsetDao에 completed 갱신 메서드가 생길시 호출
     }
 }
