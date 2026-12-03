@@ -80,6 +80,7 @@ public class QuestService {
             questIds.add(quest.getQuestId());
         }
         user.setQuestIdList(questIds);
+        user.setQuestsetIdList(fetchQuestSetIds(user.getUserId()));
         restoreProgress(user, quests);
         return user;
     }
@@ -87,6 +88,22 @@ public class QuestService {
     // 유저의 퀘스트 목록 (항상 DB에서 읽어서 화면을 다시 만들어도 유지)
     public List<Quest> getQuests(User user) throws IOException {
         return fetchQuests(user.getUserId());
+    }
+
+    // 업적으로 등록할 수 있는 퀘스트 목록 (미완료 + 아직 업적에 속하지 않은 퀘스트)
+    public List<Quest> getRegistrableQuests(User user) throws IOException {
+        List<Quest> result = new ArrayList<>();
+        for (Quest quest : fetchQuests(user.getUserId())) {
+            if (!quest.isCompleted() && !hasQuestSet(quest)) {
+                result.add(quest);
+            }
+        }
+        return result;
+    }
+
+    // 유저의 업적(퀘스트 세트) 목록 - 진행 표시용 (completedNum / repeatNum)
+    public List<QuestSet> getQuestSets(User user) throws IOException {
+        return fetchQuestSets(user.getUserId());
     }
 
     // 퀘스트 추가 (마감일은 오늘)
@@ -123,6 +140,42 @@ public class QuestService {
         saveNewQuest(quest);
         user.getQuestIdList().add(quest.getQuestId());
         return quest;
+    }
+
+    // 선택한 기존 퀘스트를 업적(퀘스트 세트)으로 등록
+    public QuestSet addQuestSet(User user, Quest quest, int repeatNum) throws IOException {
+        // 저장 전 검증
+        if (user == null || quest == null) {
+            throw new IllegalArgumentException("user와 quest는 null일 수 없습니다.");
+        }
+        if (quest.getUserId() != user.getUserId()) {
+            throw new IllegalArgumentException("다른 사용자의 퀘스트입니다.");
+        }
+        if (quest.isCompleted()) {
+            throw new IllegalStateException("이미 완료된 퀘스트는 업적으로 등록할 수 없습니다.");
+        }
+        if (hasQuestSet(quest)) {
+            throw new IllegalStateException("이미 업적에 등록된 퀘스트입니다.");
+        }
+        if (repeatNum < 1) {
+            throw new IllegalArgumentException("목표 횟수는 1 이상이어야 합니다.");
+        }
+
+        QuestSet questSet = new QuestSet();
+        questSet.setUserId(user.getUserId());
+        questSet.setRepeatNum(repeatNum);
+        questSet.setCompletedNum(0);
+        questSet.setStartDate(LocalDate.now());
+        questSet.setConsistent(true);   // schema 기본값
+        questSet.setCompleted(false);
+
+        saveNewQuestSet(questSet);
+        linkQuestToQuestSet(quest, questSet);
+
+        // 메모리 상의 객체 갱신
+        quest.setQuestsetId(questSet.getQuestsetId());
+        user.getQuestsetIdList().add(questSet.getQuestsetId());
+        return questSet;
     }
 
     // 퀘스트 완료 처리 (user는 view/controller가 들고 있는 로그인 유저)
@@ -177,6 +230,11 @@ public class QuestService {
         }
     }
 
+    // 업적에 속한 퀘스트인지 (DAO가 NULL을 0으로 읽는 경우 포함)
+    private boolean hasQuestSet(Quest quest) {
+        return quest.getQuestsetId() != null && quest.getQuestsetId() > 0;
+    }
+
     private void saveToDb(User user, Quest quest, String ability, boolean leveledUp) throws IOException {
         saveQuestCompleted(quest);
         saveExpAndLevel(user, leveledUp);
@@ -207,10 +265,10 @@ public class QuestService {
 
     // 세트에 속한 퀘스트면 completedNum을 올리고, repeatNum에 처음 도달했을 때만 true
     private boolean updateQuestSet(Quest quest) throws IOException {
-        Integer questsetId = quest.getQuestsetId();
-        if (questsetId == null || questsetId <= 0) {   // 일회성 퀘스트
+        if (!hasQuestSet(quest)) {   // 일회성 퀘스트
             return false;
         }
+        int questsetId = quest.getQuestsetId();
 
         QuestSet questSet = findQuestSet(questsetId);
         if (questSet == null) {
@@ -265,10 +323,42 @@ public class QuestService {
         return quests;
     }
 
+    private List<Integer> fetchQuestSetIds(int userId) throws IOException {
+        return questsetDao.findAllByUserId(userId);
+    }
+
+    // 유저의 업적 전체 조회
+    private List<QuestSet> fetchQuestSets(int userId) throws IOException {
+        List<QuestSet> questSets = new ArrayList<>();
+        for (int questsetId : fetchQuestSetIds(userId)) {
+            QuestSet questSet = findQuestSet(questsetId);
+            if (questSet != null) {
+                questSets.add(questSet);
+            }
+        }
+        return questSets;
+    }
+
     private void saveNewQuest(Quest quest) throws IOException {
         questDao.insertQuest(quest);
         if (quest.getQuestId() <= 0) {   // DAO가 예외를 삼키므로 직접 확인
             throw new IllegalStateException("퀘스트를 저장하지 못했습니다: " + quest.getTitle());
+        }
+    }
+
+    private void saveNewQuestSet(QuestSet questSet) throws IOException {
+        questsetDao.insertQuestset(questSet);
+        if (questSet.getQuestsetId() <= 0) {   // DAO가 예외를 삼키므로 직접 확인
+            throw new IllegalStateException("업적을 저장하지 못했습니다.");
+        }
+    }
+
+    // 퀘스트를 업적에 연결 (실패하면 방금 만든 업적을 지우고 예외)
+    private void linkQuestToQuestSet(Quest quest, QuestSet questSet) throws IOException {
+        questDao.updateQuestsetId(quest.getQuestId(), questSet.getQuestsetId());
+        if (questDao.findQuestsetId(quest.getQuestId()) != questSet.getQuestsetId()) {
+            questsetDao.deleteQuestset(questSet.getQuestsetId());
+            throw new IllegalStateException("퀘스트를 업적에 연결하지 못했습니다: " + quest.getTitle());
         }
     }
 
