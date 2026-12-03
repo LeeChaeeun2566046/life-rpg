@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.GridLayout;
+import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -19,9 +20,12 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 
 import liferpg.controller.ListController;
+import liferpg.model.Quest;
+import liferpg.model.QuestSet;
 
 public class ListScreen extends JPanel {
 	private final ListController listController;
+	private final JPanel achievementsListPanel = new JPanel();
 
 	public ListScreen(ListController listController, Runnable showMain) {
 		this.listController = listController;
@@ -34,11 +38,13 @@ public class ListScreen extends JPanel {
 		questPanel.setLayout(new BorderLayout());
 		JLabel questLabel = new JLabel("퀘스트 목록");
 		questPanel.add(questLabel, BorderLayout.NORTH);
-		
+
 		JPanel questListPanel = new JPanel();
 		questListPanel.setLayout(new BoxLayout(questListPanel, BoxLayout.Y_AXIS));
 		JScrollPane questScrollPane = new JScrollPane(questListPanel);
 		questPanel.add(questScrollPane, BorderLayout.CENTER);
+
+		refreshQuests(questListPanel);
 
 		JButton addQuestButton = new JButton("+퀘스트 추가");
 		questPanel.add(addQuestButton, BorderLayout.SOUTH);
@@ -54,18 +60,18 @@ public class ListScreen extends JPanel {
 		achievementsPanel.add(achievementsLabel, BorderLayout.NORTH);
 
 		// 여러 업적을 담을 패널
-		JPanel achievementsListPanel = new JPanel();
 		achievementsListPanel.setLayout(new BoxLayout(achievementsListPanel, BoxLayout.Y_AXIS));
 
 		JScrollPane achievementsScrollPane = new JScrollPane(achievementsListPanel);
 
 		achievementsPanel.add(achievementsScrollPane, BorderLayout.CENTER);
+		refreshAchievements(achievementsListPanel);
 
 		JButton addAchievementButton = new JButton("+업적 추가");
 		achievementsPanel.add(addAchievementButton, BorderLayout.SOUTH);
 
 		addAchievementButton.addActionListener(e -> {
-			showAchievementDialog(achievementsListPanel);
+			showAchievementDialog(achievementsListPanel, questListPanel);
 		});
 
 		centerPanel.add(questPanel);
@@ -77,7 +83,51 @@ public class ListScreen extends JPanel {
 		backButton.addActionListener(e -> showMain.run());
 		add(backButton, BorderLayout.SOUTH);
 
-	} 
+	}
+
+	private void refreshAchievements(JPanel achievementsListPanel) {
+		try {
+			List<QuestSet> questSets = listController.getQuestSets();
+			List<Quest> quests = listController.getQuests();
+
+			achievementsListPanel.removeAll();
+
+			for (QuestSet questSet : questSets) {
+				String title = "업적 " + questSet.getQuestsetId();
+
+				for (Quest quest : quests) {
+					Integer linkedId = quest.getQuestsetId();
+					if (linkedId != null && linkedId == questSet.getQuestsetId()) {
+						title = quest.getTitle();
+						break;
+					}
+				}
+
+				addAchievementItem(achievementsListPanel, title, questSet.getRepeatNum(), questSet.getCompletedNum());
+			}
+
+			achievementsListPanel.revalidate();
+			achievementsListPanel.repaint();
+		} catch (java.io.UncheckedIOException e) {
+			JOptionPane.showMessageDialog(this, e.getMessage());
+		}
+	}
+
+	private void refreshQuests(JPanel questListPanel) {
+		try {
+			List<Quest> quests = listController.getQuests();
+			questListPanel.removeAll();
+
+			for (Quest quest : quests) {
+				addQuestItem(questListPanel, quest);
+			}
+
+			questListPanel.revalidate();
+			questListPanel.repaint();
+		} catch (java.io.UncheckedIOException e) {
+			JOptionPane.showMessageDialog(this, e.getMessage());
+		}
+	}
 
 	private void showQuestDialog(JPanel questListPanel) {
 		// 퀘스트 추가 입력창을 담는 패널
@@ -91,7 +141,7 @@ public class ListScreen extends JPanel {
 		JComboBox<String> categoryBox = new JComboBox<>(categories);
 
 		// 난이도 선택
-		String[] difficulties = { "쉬움", "중간", "어려움" };
+		String[] difficulties = { "쉬움", "보통", "어려움" };
 		JComboBox<String> difficultyBox = new JComboBox<>(difficulties);
 
 		// 입력창에 구성요소 추가
@@ -116,13 +166,19 @@ public class ListScreen extends JPanel {
 				JOptionPane.showMessageDialog(this, "퀘스트 이름을 입력하세요.");
 				return;
 			}
-
-			addQuestItem(questListPanel, questName, category, difficulty);
+			try {
+				Quest quest = listController.addQuest(questName, category, difficulty);
+				addQuestItem(questListPanel, quest);
+			} catch (java.io.UncheckedIOException e) {
+				JOptionPane.showMessageDialog(this, e.getMessage());
+			}
 		}
 	}
 
-	private void addQuestItem(JPanel questListPanel, String questName, String category, String difficulty) {
-
+	private void addQuestItem(JPanel questListPanel, Quest quest) {
+		String questName = quest.getTitle();
+		String category = quest.getCategory();
+		String difficulty = listController.toDifficultyText(quest.getDifficulty());
 		int exp = listController.previewExp(difficulty);
 
 		JPanel questItemPanel = new JPanel();
@@ -135,11 +191,18 @@ public class ListScreen extends JPanel {
 		JLabel questItemInformation = new JLabel(category + " / " + difficulty + " / +" + exp + "EXP");
 
 		JCheckBox questItemCheck = new JCheckBox();
+		questItemCheck.setSelected(quest.isCompleted());
+		questItemCheck.setEnabled(!quest.isCompleted());
 		questItemCheck.addActionListener(e -> {
 			if (questItemCheck.isSelected()) {
-				listController.completeQuest(category, difficulty);
-				// 같은 화면에서 완료한 퀘스트를 다시 눌러 보상을 받는 것을 막는다.
-				questItemCheck.setEnabled(false);
+				try {
+					listController.completeQuest(quest);
+					questItemCheck.setEnabled(false);
+					refreshAchievements(achievementsListPanel);
+				} catch (java.io.UncheckedIOException ex) {
+					questItemCheck.setSelected(false);
+					JOptionPane.showMessageDialog(this, ex.getMessage());
+				}
 			}
 		});
 
@@ -195,77 +258,59 @@ public class ListScreen extends JPanel {
 		achievementsListPanel.repaint();
 	}
 
-	private void showAchievementDialog(JPanel achievementsListPanel) {
-		String[] options = { "새로 등록", "기존 퀘스트 선택" };
-
-		int choice = JOptionPane.showOptionDialog(this, "업적을 어떻게 등록할까요?", "업적 등록", JOptionPane.DEFAULT_OPTION,
-				JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
-
-		if (choice == JOptionPane.CLOSED_OPTION) {
+	private void showAchievementDialog(JPanel achievementsListPanel, JPanel questListPanel) {
+		List<Quest> quests;
+		try {
+			quests = listController.getRegistrableQuests();
+		} catch (java.io.UncheckedIOException e) {
+			JOptionPane.showMessageDialog(this, e.getMessage());
 			return;
 		}
 
-		if (choice == 1) {
-			JOptionPane.showMessageDialog(this, "기존 퀘스트 선택 기능은 준비 중입니다.");
+		if (quests.isEmpty()) {
+			JOptionPane.showMessageDialog(this, "업적으로 등록할 수 있는 퀘스트가 없습니다.");
 			return;
 		}
-		// 업적 추가 입력창
-		JPanel inputPanel = new JPanel(new GridLayout(4, 2, 10, 10));
 
-		// 업적 이름
-		JTextField nameField = new JTextField(15);
+		JComboBox<String> questBox = new JComboBox<>();
+		for (Quest quest : quests) {
+			questBox.addItem(quest.getTitle());
+		}
 
-		// 목표 횟수
-		JTextField goalField = new JTextField(10);
-
-		inputPanel.add(new JLabel("업적 이름"));
-		inputPanel.add(nameField);
-
-		String[] categories = { "공부", "운동", "자기관리" };
-		JComboBox<String> categoryBox = new JComboBox<>(categories);
-		inputPanel.add(new JLabel("카테고리"));
-		inputPanel.add(categoryBox);
-
-		String[] difficulties = { "쉬움", "중간", "어려움" };
-		JComboBox<String> difficultyBox = new JComboBox<>(difficulties);
-		inputPanel.add(new JLabel("난이도"));
-		inputPanel.add(difficultyBox);
-
+		JTextField goalField = new JTextField("3");
+		JPanel inputPanel = new JPanel(new GridLayout(2, 2, 10, 10));
+		inputPanel.add(new JLabel("퀘스트"));
+		inputPanel.add(questBox);
 		inputPanel.add(new JLabel("목표 횟수"));
 		inputPanel.add(goalField);
 
-		// 등록 및 취소 버튼
-		int result = JOptionPane.showConfirmDialog(this, inputPanel, "업적 추가", JOptionPane.OK_CANCEL_OPTION);
-
-		if (result == JOptionPane.OK_OPTION) {
-
-			String name = nameField.getText().trim();
-			String goalText = goalField.getText().trim();
-
-			// 이름을 입력하지 않았을 때
-			if (name.isEmpty()) {
-				JOptionPane.showMessageDialog(this, "업적 이름을 입력하세요.");
-				return;
-			}
-
-			// 목표 횟수를 숫자로 변환
-			try {
-				int goal = Integer.parseInt(goalText);
-
-				if (goal <= 0) {
-					JOptionPane.showMessageDialog(this, "목표 횟수는 1 이상이어야 합니다.");
-					return;
-				}
-				String category = (String) categoryBox.getSelectedItem();
-				String difficulty = (String) difficultyBox.getSelectedItem();
-
-				addAchievementItem(achievementsListPanel, name, goal, 0);
-
-			} catch (NumberFormatException ex) {
-				JOptionPane.showMessageDialog(this, "목표 횟수는 숫자로 입력하세요.");
-			}
+		int result = JOptionPane.showConfirmDialog(this, inputPanel, "업적 등록", JOptionPane.OK_CANCEL_OPTION);
+		if (result != JOptionPane.OK_OPTION) {
+			return;
 		}
 
+		int goal;
+		try {
+			goal = Integer.parseInt(goalField.getText().trim());
+		} catch (NumberFormatException e) {
+			JOptionPane.showMessageDialog(this, "목표 횟수는 숫자로 입력하세요.");
+			return;
+		}
+
+		if (goal < 1) {
+			JOptionPane.showMessageDialog(this, "목표 횟수는 1 이상이어야 합니다.");
+			return;
+		}
+
+		Quest selectedQuest = quests.get(questBox.getSelectedIndex());
+		try {
+			QuestSet questSet = listController.addQuestSet(selectedQuest, goal);
+			addAchievementItem(achievementsListPanel, selectedQuest.getTitle(), questSet.getRepeatNum(),
+					questSet.getCompletedNum());
+			refreshQuests(questListPanel);
+		} catch (java.io.UncheckedIOException e) {
+			JOptionPane.showMessageDialog(this, e.getMessage());
+		}
 	}
 
 }
