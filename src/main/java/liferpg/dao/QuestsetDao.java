@@ -53,7 +53,7 @@ public class QuestsetDao {
 			// 시스템에서 자동 부여한 quest id를 quest의 필드로 설정
 			try (ResultSet generatedKeys = pstmt.getGeneratedKeys()) {
 				if (generatedKeys.next()) {
-					int questsetId = generatedKeys.getInt("questset_id");
+					int questsetId = generatedKeys.getInt(1);
 					questset.setQuestsetId(questsetId);
 					System.out.println(questsetId+ " questset이 추가되었습니다");
 				}
