@@ -35,7 +35,7 @@ CREATE TABLE quest (
     questset_id INT UNSIGNED,
 
     CONSTRAINT fk_quest_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE,
-    CONSTRAINT fk_quest_questset FOREIGN KEY (questset_id) REFERENCES questset(questset_id) ON DELETE SET NULL;
+    CONSTRAINT fk_quest_questset FOREIGN KEY (questset_id) REFERENCES questset(questset_id) ON DELETE SET NULL
 );
 
  
