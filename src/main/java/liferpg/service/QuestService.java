@@ -27,6 +27,9 @@ public class QuestService {
     // DB 컬럼 길이 (schema.sql 기준)
     private static final int MAX_TITLE_LENGTH = 50;
     private static final int MAX_NICKNAME_LENGTH = 50;
+    
+    // 업적 목표 횟수 상한 (등록할 때 퀘스트를 그만큼 생성하므로 제한)
+    private static final int MAX_REPEAT_NUM = 100;
 
     // 카테고리 -> 능력치 매핑 (카테고리를 늘릴 때는 여기에 한 줄 추가)
     private static final Map<String, String> CATEGORY_TO_ABILITY;
@@ -143,6 +146,7 @@ public class QuestService {
     }
 
     // 선택한 기존 퀘스트를 업적(퀘스트 세트)으로 등록
+    // 목표 횟수만큼 같은 퀘스트를 마감일 하루씩 뒤로 미뤄서 만들고, 한 업적으로 묶음
     public QuestSet addQuestSet(User user, Quest quest, int repeatNum) throws IOException {
         // 저장 전 검증
         if (user == null || quest == null) {
@@ -157,8 +161,8 @@ public class QuestService {
         if (hasQuestSet(quest)) {
             throw new IllegalStateException("이미 업적에 등록된 퀘스트입니다.");
         }
-        if (repeatNum < 1) {
-            throw new IllegalArgumentException("목표 횟수는 1 이상이어야 합니다.");
+        if (repeatNum < 1 || repeatNum > MAX_REPEAT_NUM) {
+            throw new IllegalArgumentException("목표 횟수는 1 이상 " + MAX_REPEAT_NUM + " 이하여야 합니다.");
         }
 
         QuestSet questSet = new QuestSet();
@@ -170,14 +174,26 @@ public class QuestService {
         questSet.setCompleted(false);
 
         saveNewQuestSet(questSet);
-        linkQuestToQuestSet(quest, questSet);
+
+        // 반복 퀘스트 생성 + 선택한 퀘스트 연결 (중간에 실패하면 전부 되돌림)
+        List<Quest> repeatQuests = new ArrayList<>();
+        try {
+            createRepeatQuests(quest, questSet, repeatNum - 1, repeatQuests);
+            linkQuestToQuestSet(quest, questSet);
+        } catch (IOException | RuntimeException e) {
+            rollbackQuestSet(questSet, repeatQuests);
+            throw e;
+        }
 
         // 메모리 상의 객체 갱신
         quest.setQuestsetId(questSet.getQuestsetId());
         user.getQuestsetIdList().add(questSet.getQuestsetId());
+        for (Quest repeatQuest : repeatQuests) {
+            user.getQuestIdList().add(repeatQuest.getQuestId());
+        }
         return questSet;
     }
-
+    
     // 퀘스트 완료 처리 (user는 view/controller가 들고 있는 로그인 유저)
     public CompleteResult completeQuest(User user, Quest quest) throws IOException {
 
@@ -353,11 +369,10 @@ public class QuestService {
         }
     }
 
-    // 퀘스트를 업적에 연결 (실패하면 방금 만든 업적을 지우고 예외)
+    // 퀘스트를 업적에 연결
     private void linkQuestToQuestSet(Quest quest, QuestSet questSet) throws IOException {
         questDao.updateQuestsetId(quest.getQuestId(), questSet.getQuestsetId());
         if (questDao.findQuestsetId(quest.getQuestId()) != questSet.getQuestsetId()) {
-            questsetDao.deleteQuestset(questSet.getQuestsetId());
             throw new IllegalStateException("퀘스트를 업적에 연결하지 못했습니다: " + quest.getTitle());
         }
     }
@@ -371,6 +386,32 @@ public class QuestService {
         if (leveledUp) {
             userDao.updateLevel(user.getUserId(), user.getLevel());
         }
+    }
+    
+    // 같은 퀘스트를 마감일 하루씩 뒤로 미뤄서 count개 만들어 업적에 묶음
+    private void createRepeatQuests(Quest base, QuestSet questSet, int count,
+                                    List<Quest> created) throws IOException {
+        LocalDate startDate = base.getDueDate() != null ? base.getDueDate() : LocalDate.now();
+        for (int i = 1; i <= count; i++) {
+            Quest copy = new Quest();
+            copy.setUserId(base.getUserId());
+            copy.setTitle(base.getTitle());
+            copy.setCategory(base.getCategory());
+            copy.setDifficulty(base.getDifficulty());
+            copy.setCompleted(false);
+            copy.setDueDate(startDate.plusDays(i));
+            copy.setQuestsetId(questSet.getQuestsetId());
+            saveNewQuest(copy);
+            created.add(copy);
+        }
+    }
+
+    // 업적 등록에 실패했을 때 만들어 둔 반복 퀘스트와 업적을 지움
+    private void rollbackQuestSet(QuestSet questSet, List<Quest> repeatQuests) throws IOException {
+        for (Quest repeatQuest : repeatQuests) {
+            questDao.deleteQuest(repeatQuest.getQuestId());
+        }
+        questsetDao.deleteQuestset(questSet.getQuestsetId());
     }
 
     private void saveCompletedCount(User user) throws IOException {
