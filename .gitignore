@@ -1,5 +1,5 @@
 # ===== DB 접속 정보 (비밀번호가 들어 있으므로 절대 올리지 않기) =====
-src/main/resources/db.properties
+src/main/resources/db/db.properties
 
 # ===== Gradle =====
 .gradle/
