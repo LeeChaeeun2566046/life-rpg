@@ -16,6 +16,30 @@ public class DaoTest {
         QuestsetDao questsetDao = new QuestsetDao(dc);
         UserDao userDao = new UserDao(dc);
         
+        System.out.println("=========questset_id = null 인 quest 추가================");
+        Quest quest1 = new Quest();
+        quest1.setUserId(2);
+        quest1.setTitle("make pancakes");
+        quest1.setQuestsetId(null);   // NullPointerException 이 발생할 수 있음
+        quest1.setDueDate("2027-09-09");  // String 으로 입력할때도 동작하도록 setDueDate 오버로딩
+        quest1.setCategory("운동");
+        quest1.setCompleted(false);
+        quest1.setDifficulty(10);
+        questDao.insertQuest(quest1);  // 에러 발생하는지 확인
+        /*
+         * Exception in thread "main" java.lang.NullPointerException: 
+         * Cannot invoke "java.lang.Integer.intValue()" 
+         * because the return value of "liferpg.model.Quest.getQuestsetId()" is null
+         * 
+         * try catch 로 묶어주고 다시 돌려봄
+         * 에러 여전히 나고 quest를 insert하지 못했지만 아까와는 다르게 프로그램이 종료되지 않고 아래 코드까지 다 돌아감
+         * 
+         * if 문으로 잡아줌.
+         */
+        
+        
+        
+        
         System.out.println(questDao.findDifficulty(1));
         System.out.println(questDao.findCategory(1));
         System.out.println(questDao.findQuestsetId(1));
@@ -81,12 +105,36 @@ public class DaoTest {
         User user1 = new User();
         user1.setNickname("samantha");
         user1.setExp(60);
-        user1.setLevel(20);
+        user1.setLevel(3);
         user1.setCompletedCount(4);
         userDao.insertUser(user1);
         
         userDao.updateExp(1, 1000);
         userDao.updateLevel(2, 400);
-
-    }
+        
+        
+        System.out.println("==========각 테이블에서 delete 잘 되는지 확인 ==============");
+        User user2 = new User();
+        user2.setNickname("thomas");
+        user2.setExp(20);
+        user2.setLevel(2);
+        user2.setCompletedCount(4);
+        userDao.insertUser(user2);
+ 
+        
+        Quest quest2 = new Quest();
+        quest2.setUserId(user2.getUserId());
+        quest2.setTitle("call grandpa");
+        quest2.setQuestsetId(null);    
+        quest2.setDueDate("2026-12-25");  
+        quest2.setCategory("연락");
+        quest2.setCompleted(false);
+        quest2.setDifficulty(10);
+        questDao.insertQuest(quest2);
+        
+        userDao.deleteUser(user2.getUserId()); // quest2도 자동으로 지워져야 함
+        questDao.deleteQuest(quest2.getQuestId());
+        questDao.deleteQuest(quest1.getQuestId());
+        questsetDao.deleteQuestset(qs.getQuestsetId());
+     }
 }

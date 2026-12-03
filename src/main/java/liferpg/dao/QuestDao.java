@@ -11,6 +11,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -29,7 +30,7 @@ public class QuestDao {
 	
 	// 사용자가 새로운 Quest를 등록할 때 사용
 	public void insertQuest(Quest quest) throws FileNotFoundException, IOException {
-		String sql = "INSERT INTO quest (user_id, title, category, difficulty, completed, dueDate, questset_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
+		String sql = "INSERT INTO quest (user_id, title, category, difficulty, completed, due_date, questset_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
 		// 아예 새로운 quest를 등록할 때, quest id 는 사용자가 설정하지 않고 시스템에서 자동 부여합니다 (Statement.RETURN_GENERATED_KEYS)
 		
 		try (Connection conn = connector.getConnection(); 
@@ -47,7 +48,13 @@ public class QuestDao {
 			Date d = java.sql.Date.valueOf(ld);
 			pstmt.setDate(6, d);   			
 			
-			pstmt.setInt(7, quest.getQuestsetId());
+			// try { pstmt.setInt(7, quest.getQuestsetId()); } catch (NullPointerException e) {e.printStackTrace();}
+			Integer questsetId = quest.getQuestsetId();
+			if (questsetId == null) {
+				pstmt.setNull(7, Types.INTEGER);
+			} else {
+				pstmt.setInt(7, questsetId);
+			}
 			
 			// execute update
 			pstmt.executeUpdate();
@@ -55,7 +62,7 @@ public class QuestDao {
 			// 시스템에서 자동 부여한 quest id를 quest의 필드로 설정
 			try (ResultSet generatedKeys = pstmt.getGeneratedKeys()) {
 				if (generatedKeys.next()) {
-					int questId = generatedKeys.getInt("quest_id");
+					int questId = generatedKeys.getInt(1);
 					quest.setQuestId(questId);
 					System.out.println(questId+ " quest가 추가되었습니다");
 				}
@@ -65,6 +72,25 @@ public class QuestDao {
 		}
 	}
 	
+	public void deleteQuest(int questId) throws FileNotFoundException, IOException{
+		String sql = "DELETE FROM quest WHERE quest_id=?";
+		try (Connection conn = connector.getConnection();
+				PreparedStatement pstmt = conn.prepareStatement(sql)) {
+		    //data binding
+			pstmt.setInt(1, questId);
+			
+			int rows = pstmt.executeUpdate();
+			
+			if (rows > 0) {
+				System.out.println("id="+questId+"인 quest가 삭제되었습니다.");
+			} else {
+				System.out.println("id="+questId+"인 quest가 존재하지 않습니다.");
+			}
+ 
+		} catch (SQLException e) {
+			e.printStackTrace();
+		}
+	}
 
 	public void questComplete(int questId) throws FileNotFoundException, IOException {
 		String sql = "UPDATE quest SET completed=? WHERE quest_id=?";
@@ -178,7 +204,7 @@ public class QuestDao {
 	    	try (ResultSet rs = pstmt.executeQuery()) {  
 	    		// questset_id = 101 이라고 치자
 	    		// rs 에는 questset_id = 101 인 quest의 id가 쫘라라락 들어 있음
-		    	if (rs.next()) {
+		    	while (rs.next()) {
 	    			questIdList.add(rs.getInt("quest_id")); 
 	    			// 사실상 column 이 한개라 getInt(1)이라 해도 무방하지만 직관적으로 알아볼수있게 column name 명시함
 	    		}

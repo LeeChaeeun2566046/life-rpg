@@ -29,4 +29,7 @@ public class QuestSet {
 
     public boolean isConsistent() { return consistent; }
     public void setConsistent(boolean consistent) { this.consistent = consistent; }
+    
+    public boolean isCompleted() { return completed; }
+    public void setCompleted(boolean completed) { this.completed = completed; }
 }

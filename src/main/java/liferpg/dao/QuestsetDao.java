@@ -40,21 +40,20 @@ public class QuestsetDao {
 			pstmt.setInt(1, questset.getRepeatNum());
 			pstmt.setInt(2, questset.getCompletedNum());
 			pstmt.setInt(3, questset.getUserId());
-			
 			// local date -> date
 			LocalDate ld = questset.getStartDate();
 			Date d = java.sql.Date.valueOf(ld);
 			pstmt.setDate(4, d);   
-			
+			//
 			pstmt.setBoolean(5, questset.isConsistent());
- 			
+			
 			// execute update
 			pstmt.executeUpdate();
 			
 			// 시스템에서 자동 부여한 quest id를 quest의 필드로 설정
 			try (ResultSet generatedKeys = pstmt.getGeneratedKeys()) {
 				if (generatedKeys.next()) {
-					int questsetId = generatedKeys.getInt("questset_id");
+					int questsetId = generatedKeys.getInt(1);
 					questset.setQuestsetId(questsetId);
 					System.out.println(questsetId+ " questset이 추가되었습니다");
 				}
@@ -64,6 +63,26 @@ public class QuestsetDao {
 		}
 	}
 	
+	public void deleteQuestset(int questsetId) throws FileNotFoundException, IOException{
+		String sql = "DELETE FROM questset WHERE questset_id=?";
+		try (Connection conn = connector.getConnection();
+				PreparedStatement pstmt = conn.prepareStatement(sql)) {
+		    //data binding
+			pstmt.setInt(1, questsetId);
+		    
+			//execute update
+			int rows = pstmt.executeUpdate();
+			
+			if (rows > 0) {
+				System.out.println("id="+questsetId+"인 questset가 삭제되었습니다.");
+			} else {
+				System.out.println("id="+questsetId+"인 questset가 존재하지 않습니다.");
+			}
+			
+		} catch (SQLException e) {
+			e.printStackTrace();
+		}
+	}
 	
 	public void updateCompletedNum(int questsetId, int completedNum) throws FileNotFoundException, IOException {
 		String sql = "UPDATE questset SET completed_num =? WHERE questset_id=?";
@@ -90,7 +109,7 @@ public class QuestsetDao {
 	}
 	
 	public void updateConsistent(int questsetId, boolean consistent) throws FileNotFoundException, IOException {
-		String sql = "UPDATE questset SET completed_num =? WHERE questset_id=?";
+		String sql = "UPDATE questset SET consistent =? WHERE questset_id=?";
 		
 		try (Connection conn = connector.getConnection(); 
 				PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -132,6 +151,7 @@ public class QuestsetDao {
 	    			questset.setQuestsetId(rs.getInt("questset_id"));
 	    			questset.setConsistent(rs.getBoolean("consistent"));
 	    			questset.setCompletedNum(rs.getInt("completed_num"));
+	    			questset.setCompleted(rs.getBoolean("completed"));
 	    			
 	    			questsetList.add(questset);
 	    		}
@@ -168,6 +188,7 @@ public class QuestsetDao {
 	    			questset.setQuestsetId(rs.getInt("questset_id"));
 	    			questset.setConsistent(rs.getBoolean("consistent"));
 	    			questset.setCompletedNum(rs.getInt("completed_num"));
+	    			questset.setCompleted(rs.getBoolean("completed"));
 	    			questsetList.add(questset);
 	    		}
 	    	}
@@ -200,6 +221,7 @@ public class QuestsetDao {
 					questset.setQuestsetId(rs.getInt("questset_id"));
 					questset.setConsistent(rs.getBoolean("consistent"));
 					questset.setCompletedNum(rs.getInt("completed_num"));
+					questset.setCompleted(rs.getBoolean("completed"));
 					
 				}
  			}
