@@ -15,6 +15,7 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 
 import liferpg.controller.MainController;
+import liferpg.model.Ability;
 
 public class MainScreen extends JPanel {
 	private final JLabel expLabel;
@@ -91,9 +92,9 @@ public class MainScreen extends JPanel {
 		expLabel.setText("EXP " + currentExp + "/" + requiredExp);
 		expBar.setMaximum(requiredExp);
 		expBar.setValue(currentExp);
-		intellLabel.setText("지능 " + controller.getIntelligence() + "%");
-		physicalLabel.setText("체력 " + controller.getStamina() + "%");
-		cleanLabel.setText("청결도 " + controller.getCleanliness() + "%");
+		intellLabel.setText("지능 " + controller.getAbilityPercent(Ability.INTELLIGENCE) + "%");
+		physicalLabel.setText("체력 " + controller.getAbilityPercent(Ability.STAMINA) + "%");
+		cleanLabel.setText("청결도 " + controller.getAbilityPercent(Ability.CLEANLINESS) + "%");
 
 	}
 
