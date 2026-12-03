@@ -2,6 +2,7 @@ package liferpg;
 
 import java.awt.CardLayout;
 import java.io.IOException;
+import java.sql.SQLException;
 
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -9,6 +10,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 import liferpg.connector.DatabaseConnector;
+import liferpg.connector.SchemaInitializer;
 import liferpg.controller.ListController;
 import liferpg.controller.MainController;
 import liferpg.dao.QuestDao;
@@ -17,6 +19,7 @@ import liferpg.dao.UserDao;
 import liferpg.model.User;
 import liferpg.service.ExpService;
 import liferpg.service.QuestService;
+import liferpg.view.DbLoginDialog;
 import liferpg.view.ListScreen;
 import liferpg.view.MainScreen;
 
@@ -32,6 +35,11 @@ public class Main {
 	}
 
 	private static void start() {
+		// 0. DB 접속 정보 입력 (매번 입력, 파일에 저장하지 않음)
+		if (!connectDatabase()) {
+			return; // 취소
+		}
+
 		// 1. DAO (DB와 직접 통신)
 		DatabaseConnector connector = new DatabaseConnector();
 		UserDao userDao = new UserDao(connector);
@@ -75,6 +83,38 @@ public class Main {
 		frame.setVisible(true);
 	}
 
+	// DB 연결 창을 띄워 연결될 때까지 입력받는다. 취소하면 false
+	private static boolean connectDatabase() {
+		DbLoginDialog dialog = new DbLoginDialog(DatabaseConnector.loadDefaults());
+		String message = "MariaDB 접속 정보를 입력하세요.";
+		while (true) {
+			DbLoginDialog.Result input = dialog.show(message);
+			if (input == null) {
+				return false; // 취소
+			}
+			if (DatabaseConnector.configure(input.user(), input.password(), input.url())) {
+				return prepareSchema();
+			}
+			message = "연결에 실패했습니다. 비밀번호와 MariaDB 실행 여부를 확인하세요.";
+		}
+	}
+
+	// 테이블이 없으면 schema.sql로 자동 생성 (처음 실행할 때 한 번)
+	private static boolean prepareSchema() {
+		try {
+			SchemaInitializer.Result result = SchemaInitializer.initializeIfNeeded();
+			if (result == SchemaInitializer.Result.CREATED) {
+				JOptionPane.showMessageDialog(null, "처음 실행이라 데이터베이스를 새로 만들었습니다.");
+			}
+			return true;
+		} catch (IOException | SQLException e) {
+			e.printStackTrace();
+			JOptionPane.showMessageDialog(null, "데이터베이스를 준비하지 못했습니다.\n\n" + e.getMessage(),
+					"오류", JOptionPane.ERROR_MESSAGE);
+			return false;
+		}
+	}
+
 	// 닉네임을 입력받아 DB에서 유저를 불러온다. 취소하거나 실패하면 null
 	private static User loadUser(QuestService questService) {
 		while (true) {
@@ -90,7 +130,7 @@ public class Main {
 			} catch (IOException | RuntimeException e) {
 				e.printStackTrace();
 				JOptionPane.showMessageDialog(null,
-						"DB에 연결하지 못했습니다.\nMariaDB 실행 여부와 db.properties 설정을 확인하세요.\n\n" + e.getMessage(),
+						"DB에서 유저를 불러오지 못했습니다.\nschema.sql로 테이블을 만들었는지 확인하세요.\n\n" + e.getMessage(),
 						"오류", JOptionPane.ERROR_MESSAGE);
 				return null;
 			}
