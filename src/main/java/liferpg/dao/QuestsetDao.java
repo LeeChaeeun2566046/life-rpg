@@ -108,6 +108,28 @@ public class QuestsetDao {
 	
 	}
 	
+	// 업적 달성 여부 저장 (QuestServiceTest에서 발견: 달성해도 DB에 저장되지 않던 문제)
+	public void updateCompleted(int questsetId, boolean completed) throws FileNotFoundException, IOException {
+		String sql = "UPDATE questset SET completed =? WHERE questset_id=?";
+		
+		try (Connection conn = connector.getConnection(); 
+				PreparedStatement pstmt = conn.prepareStatement(sql)) {
+			
+			// data binding
+			pstmt.setBoolean(1, completed);
+			pstmt.setInt(2, questsetId);
+			
+			// execute update
+			int rows = pstmt.executeUpdate();
+   		    
+			if (rows == 0) {
+   			    System.out.println("해당 id가 존재하지 않습니다.");
+   		    }
+		} catch (SQLException e) {
+			e.printStackTrace();
+		}
+	}
+	
 	public void updateConsistent(int questsetId, boolean consistent) throws FileNotFoundException, IOException {
 		String sql = "UPDATE questset SET consistent =? WHERE questset_id=?";
 		
