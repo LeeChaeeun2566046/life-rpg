@@ -36,3 +36,16 @@ test {
         events 'passed', 'skipped', 'failed'
     }
 }
+
+jar {
+    manifest {
+        attributes 'Main-Class': 'liferpg.Main'
+    }
+    // MariaDB 드라이버 같은 라이브러리를 jar 안에 같이 넣기
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    // 비밀번호 파일은 절대 넣지 않기
+    exclude 'db/db.properties'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}

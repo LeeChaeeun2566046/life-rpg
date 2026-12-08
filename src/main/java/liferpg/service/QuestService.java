@@ -433,6 +433,6 @@ public class QuestService {
     }
 
     private void markQuestSetCleared(int questsetId) throws IOException {
-        // QuestsetDao에 completed 갱신 메서드가 생길시 호출
+        questsetDao.updateCompleted(questsetId, true);
     }
 }

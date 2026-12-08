@@ -11,6 +11,10 @@ import liferpg.model.User;
 
 public class DaoTest {
     public static void main(String[] args) throws FileNotFoundException, IOException {
+        // DB 연결 창 도입 이후: db.properties 값으로 먼저 접속 정보를 주입해야 함
+        java.util.Properties p = DatabaseConnector.loadDefaults();
+        DatabaseConnector.configure(p.getProperty("user"), p.getProperty("password"), p.getProperty("url"));
+
         DatabaseConnector dc = new DatabaseConnector();
         QuestDao questDao = new QuestDao(dc);
         QuestsetDao questsetDao = new QuestsetDao(dc);
